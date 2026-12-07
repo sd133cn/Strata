@@ -122,8 +122,13 @@ def _parse_tool_body(header_name: str, body: str, kind: str, *, truncated: bool 
 class InklingDialect:
     """Stateful streaming translator: one instance per assistant reply."""
 
-    def __init__(self):
+    def __init__(self, thinking: bool = False):
         self.state = "idle"          # idle | header | think | think_end | text | text_end | tool_json | tool_text
+        self.thinking = thinking     # the request asked for a level above "none": show the thinking channel
+        # With thinking on, the prompt ended inside `<|content_thinking|>` (finish_prompt), so text that arrives before
+        # any channel tag belongs to the thinking turn.  A `<|message_model|><|content_thinking|>` prefix, which some
+        # engines emit, still opens the channel the ordinary way.
+        self._prompt_in_think = thinking
         self.buf = ""
         self.header_acc = ""
         self.tool_acc = ""
@@ -235,8 +240,12 @@ class InklingDialect:
         if not chunk:
             return
         if self.state == "think":
-            # The thinking goes out as it is written (the reasoning channel: reasoning_content, thinking blocks, reasoning items).
-            out.append(("reasoning", chunk))
+            # Thinking asked for (a level above "none"): send it in the reasoning channel.  Otherwise it stays hidden
+            # unless the answer was truncated with no visible text (#6682).
+            if self.thinking:
+                out.append(("reasoning", chunk))
+            else:
+                self._append_think(chunk)
             return
         elif self.state == "think_end":
             # Lookahead after <|end_message|> in thinking (#6675): only another structural tag confirms end-of-thinking;
@@ -244,7 +253,10 @@ class InklingDialect:
             if not chunk.strip():
                 self._end_ws += chunk
                 return
-            out.append(("reasoning", END_MSG + self._end_ws + chunk))
+            if self.thinking:
+                out.append(("reasoning", END_MSG + self._end_ws + chunk))
+            else:
+                self._append_think(END_MSG + self._end_ws + chunk)
             self._end_ws = ""
             self.state = "think"
             return
@@ -260,6 +272,12 @@ class InklingDialect:
             self.state = "text"
             return
         elif self.state == "idle":
+            if self._prompt_in_think:
+                # The prompt left off inside `<|content_thinking|>`: this text is the model's reasoning.
+                self._prompt_in_think = False
+                self.state = "think"
+                out.append(("reasoning", chunk))
+                return
             out.append(("content", chunk))
             if chunk.strip():
                 self._emitted_visible = True
@@ -370,6 +388,13 @@ class InklingDialect:
                     self.calls += 1
                 out.append(("content", rendered))
                 self._emitted_visible = True
+        elif self.state in ("think", "think_end") and self.thinking and self._end_ws:
+            out.append(("reasoning", self._end_ws))     # trailing whitespace inside the thinking turn, kept as written
+            self._end_ws = ""
+        elif reason == "length" and self.state in ("think", "think_end") and not self._emitted_visible and self._think_acc.strip():
+            # #6682: when max_tokens expires inside <|content_thinking|> before any visible answer or tool call,
+            # surface the truncated thinking in the reasoning channel instead of a silent empty 200 OK.
+            out.append(("reasoning", self._think_acc))
         self.header_acc = ""
         self.tool_acc = ""
         self._think_acc = ""
@@ -401,9 +426,7 @@ def translate(text: str) -> str:
 
 
 # ---- thinking levels: the template's own (chat_template.jinja: "Thinking effort level: <number>") ----
-# The model is designed for these levels: 0 = no thinking, then the more the higher.  A request's reasoning_effort / enable_thinking / thinking
-# block reaches the template as the word below (None -> the default level).  Like robertkarl/UnbiasedStrata (MIT): none, 0 or enable_thinking
-# false is level 0; every other level goes through to the template.
+# The model is designed for these levels: 0 = no thinking, then the more the higher. A request's level reaches the template as a word or number.
 EFFORT_LEVEL = {"none": 0.0, "minimal": 0.1, "low": 0.2, "medium": 0.7, "high": 0.9, "xhigh": 0.99, "max": 0.99}
 DEFAULT_EFFORT = os.environ.get("STRATA_INKLING_EFFORT", "low").strip().lower() or "low"
 EFFORT = {
@@ -414,7 +437,7 @@ EFFORT = {
 
 
 def normalize_effort(value=None):
-    """A client's effort -> the template's word (or a number in (0, 0.99]).  None / "" -> the default level.  ValueError for anything else."""
+    """A client's effort -> the template's word (or a number in (0, 0.99]). None / "" -> the default level."""
     if value is None or (isinstance(value, str) and not value.strip()):
         return DEFAULT_EFFORT if DEFAULT_EFFORT in EFFORT_LEVEL else "low"
     if value is False:
@@ -437,7 +460,7 @@ def normalize_effort(value=None):
 
 
 def effort_of(kwargs: dict | None):
-    """The level a request's kwargs ask for: (the template's word or number, its number).  enable_thinking false is level 0."""
+    """The level a request's kwargs ask for: (the template's word or number, its number). enable_thinking false is level 0."""
     kwargs = kwargs or {}
     word = "none" if kwargs.get("enable_thinking") is False else normalize_effort(kwargs.get("reasoning_effort"))
     return word, (EFFORT_LEVEL[word] if isinstance(word, str) else float(word))
@@ -448,7 +471,7 @@ def thinking_on(kwargs: dict | None) -> bool:
 
 
 def template_kwargs(kwargs: dict) -> dict:
-    """Kwargs for Inkling-2-Mini's chat_template.jinja: the request's level (the default when it names none) as reasoning_effort."""
+    """Kwargs for Inkling-2-Mini's chat_template.jinja: the request's level as reasoning_effort."""
     out = dict(kwargs)
     out.pop("thinking_mode", None)
     word, level = effort_of(out)
@@ -594,6 +617,13 @@ def finish_prompt(prompt: str, *, has_tools: bool = False, forced: bool = False,
         prompt = prompt.replace(_EMPTY_THINK_MARK, "")
     if not prompt or forced or thinking:
         return prompt
+    if thinking:
+        opener = f"{MSG_MODEL}{CONTENT_THINK}"
+        if prompt.endswith((CONTENT_THINK, CONTENT_TEXT, CONTENT_TOOL_JSON, CONTENT_TOOL_TEXT)):
+            return prompt
+        if prompt.endswith(MSG_MODEL):
+            return prompt + CONTENT_THINK
+        return prompt + opener
     empty_think = f"{MSG_MODEL}{CONTENT_THINK}{END_MSG}"
     if prompt.endswith((CONTENT_TEXT, CONTENT_TOOL_JSON, CONTENT_TOOL_TEXT, empty_think)):
         return prompt

@@ -3168,12 +3168,12 @@ class InklingOutputParser(JsonOutputParser):
     Starts in content mode (`thinking=False`) because Inkling-2-Mini opens and closes thinking explicitly with `<|content_thinking|>`,
     so `reasoning_effort=none`, interleaved thinking, and direct tool calls all parse cleanly."""
 
-    def __init__(self, thinking: bool = True, tools: list[dict] | None = None, stream_tools: bool = False,
+    def __init__(self, thinking: bool = False, tools: list[dict] | None = None, stream_tools: bool = False,
                  recover: bool = False, declared_only: bool = False, deferred: bool = False):
         super().__init__(thinking=False, tools=tools, stream_tools=stream_tools, recover=True,
                          declared_only=declared_only, deferred=deferred)
         from serve import inkling_dialect
-        self._dialect = inkling_dialect.InklingDialect()
+        self._dialect = inkling_dialect.InklingDialect(thinking=bool(thinking))
         self.wrap_up = inkling_dialect.REASONING_WRAP_UP       # what closes the thinking when its budget is spent (#6734)
         self.wrap_up_short = inkling_dialect.END_MSG          # ... and when the room left to answer is short: just the block's end
 

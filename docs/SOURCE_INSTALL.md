@@ -24,6 +24,12 @@ acquire or build an engine. Check [model requirements](MODELS.md) before downloa
 2. Open the source folder and run `START-HERE.bat`.
 3. Choose a supported model, storage folder and settings. Keep the window open while setup works.
 
+The wrapper sets `STRATA_SOURCE=fastest` unless you already set it: setup reads a short probe of the same file from
+huggingface.co, hf-mirror.com and ModelScope at the same moment, then takes every model file from the fastest that
+answered. `set STRATA_SOURCE=huggingface` (or `=modelscope`) before the wrapper, or `--source huggingface` on its
+command line, picks a host yourself. The pinned size and SHA-256 of every file are checked whichever host serves it, so
+the speed test changes speed, not what is accepted.
+
 For an explicit original ISTA-DASLab Flash-Next pack, from Command Prompt in that folder:
 
 ```bat
@@ -55,6 +61,9 @@ Clone or extract the source, enter its folder, then run:
 On Debian and Ubuntu, the wrapper can offer to install missing system packages through `sudo apt`.
 Other distributions need the equivalent dependencies installed first. Python dependencies use the checkout's
 `.venv`. NVIDIA source builds need the CUDA toolkit; AMD builds need HIP/ROCm. See [Linux details](DETAILS.md#linux).
+
+`./setup.sh` sets `STRATA_SOURCE=fastest` the same way `START-HERE.bat` does (the paragraph above the Windows steps):
+`STRATA_SOURCE=huggingface ./setup.sh` picks a host yourself.
 
 Nix/NixOS users can enter the supplied development environment:
 

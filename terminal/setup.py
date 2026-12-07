@@ -179,11 +179,21 @@ def file_pin(url: str):
 # MTP tensors against the pinned checkpoint's own hashes (tools/mtp_fetch.py).
 # --source / STRATA_SOURCE: huggingface (what auto means), or modelscope: only when asked for (a different host
 # serving current files, not our pinned revision: setup never switches to it by itself, it recommends it, #908).
+# fastest (what START-HERE.bat sets): the three hosts are timed on the first file of the download and the fastest one
+# serves the rest of the run.  huggingface.co and hf-mirror.com serve the same pinned revisions, so the pin and its
+# SHA-256 hold either way; a file from ModelScope is checked against the same pin (REPO_PINS) as before.
 MS_DEFAULT = "https://www.modelscope.cn"
-SOURCES = ("auto", "modelscope", "huggingface")
+HF_MIRROR = "https://hf-mirror.com"                # the mirror `fastest` also times (the host of HF_ENDPOINT's choice when set)
+SOURCES = ("auto", "modelscope", "huggingface", "fastest")
+SAVED_SOURCES = ("auto", "modelscope", "huggingface")
 HF_FILE = re.compile(r"^https?://[^/]+/(?P<repo>[^/]+/[^/]+)/resolve/(?P<rev>[^/]+)/(?P<path>.+)$")
 _sources = {}                                      # model_source()'s answer per (STRATA_SOURCE, HF_ENDPOINT, host)
 _ms_files = {}
+# `fastest`: bytes per second measured once per host in this run (0.0: it did not answer), and the host the last file went to
+_host_speed = {}
+_chosen = []
+PROBE_BYTES = 16 << 20          # the probe reads at most this much of the file per host (16 MiB: past TCP slow start, ~0.3 s at 50 MB/s)
+PROBE_SECONDS = 5.0             # and stops reading after this long, so a slow host costs this and not the file
 
 
 def ms_endpoint() -> str:
@@ -217,9 +227,7 @@ def ms_answers(url: str, timeout: float = 12.0, sleep=time.sleep) -> bool:
 
 
 def model_source() -> str:
-    """"modelscope" or "huggingface".  ModelScope only when --source modelscope / STRATA_SOURCE=modelscope asks for it;
-    everything else (auto, a HF_ENDPOINT mirror chosen on purpose, #495) is Hugging Face.  Setup does not switch hosts
-    by itself (#908): ModelScope serves a repository's current files, not our pinned revision."""
+    """The base source for helpers: ModelScope only when explicitly selected; fastest chooses hosts per file."""
     choice, _why = source_setting()
     key = (choice, os.environ.get("HF_ENDPOINT") or "", ms_endpoint())
     if key not in _sources:
@@ -236,9 +244,10 @@ def source_home() -> Path:
 
 
 def source_setting() -> tuple[str, str]:
-    """("auto" | "huggingface" | "modelscope", where it came from): this run's --source / STRATA_SOURCE, else the saved "Download source" setting
-    (tools/download_source.py), else auto.  Auto is Hugging Face for every file except those both hosts hold pinned identical (the
-    Qwen4 GGUFs and draft layer), where the two are measured and the faster one is used (qwen4_pick_source)."""
+    """The selected source and origin; explicit ``fastest`` is handled by this setup's three-host picker."""
+    asked = (os.environ.get("STRATA_SOURCE") or "").strip().lower()
+    if asked == "fastest":
+        return "fastest", "this run's --source"
     return download_source.effective(os.environ.get("STRATA_SOURCE"), source_home())
 
 
@@ -287,6 +296,94 @@ def ms_meta(repo: str, path: str):
         except (OSError, ValueError, KeyError, TypeError):
             return None
     return _ms_files[repo].get(path)
+
+
+# ---- STRATA_SOURCE=fastest: which of the three hosts actually moves the bytes at the speed this PC gets (START-HERE.bat's default)
+def source_choice() -> str:
+    """STRATA_SOURCE as written: "auto", "huggingface", "modelscope" or "fastest" (ms is an alias of modelscope)."""
+    want = (os.environ.get("STRATA_SOURCE") or "auto").strip().lower()
+    return "modelscope" if want in ("ms", "modelscope") else want
+
+
+def probe_urls(url: str) -> dict:
+    """The same file at every host that can serve it: label -> URL.  huggingface is the host HF_ENDPOINT names (or
+    huggingface.co), hf-mirror the mirror (unless it is the same address), modelscope only for a repository whose
+    paths ModelScope mirrors."""
+    out = {"huggingface": url}
+    split = urllib.parse.urlsplit(url)
+    host = (split.hostname or "").lower()
+    hf_host = (urllib.parse.urlsplit(hf_endpoint()).hostname or "").lower()
+    mirror = urllib.parse.urlsplit(HF_MIRROR)
+    if host and host in ("huggingface.co", "hf.co", hf_host) and (mirror.netloc or "").lower() != split.netloc.lower():
+        out["hf-mirror"] = urllib.parse.urlunsplit(split._replace(netloc=mirror.netloc))
+    ms = ms_file(url)                                    # only a repository setup has a pin table for: its pin decides
+    if ms is not None and ms_url(*ms) not in out.values():
+        out["modelscope"] = ms_url(*ms)
+    return out
+
+
+def probe_speeds(url: str) -> None:
+    """Time every host that has not been timed yet, all at once: a ranged read of up to PROBE_BYTES, cut at
+    PROBE_SECONDS.  bytes per second go into _host_speed (0.0: no answer).  Asked of one file per run, not one per file."""
+    urls = probe_urls(url)
+    todo = [label for label in urls if label not in _host_speed]
+    if not todo:
+        return
+
+    def measure(label: str) -> None:
+        got, started = 0, time.monotonic()
+        try:
+            req = urllib.request.Request(urls[label], headers={"User-Agent": "strata-setup",
+                                                               "Range": f"bytes=0-{PROBE_BYTES - 1}"})
+            with _urlopen(req, timeout=netpolicy.FIRST_CONNECT_S) as r:
+                while got < PROBE_BYTES and time.monotonic() - started < PROBE_SECONDS:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    got += len(b)
+        except (OSError, http.client.HTTPException):    # a certificate problem or an HTTP error is "does not serve it"
+            got = 0
+        _host_speed[label] = got / max(time.monotonic() - started, 1e-3) if got else 0.0
+
+    threads = [threading.Thread(target=measure, args=(label,), daemon=True) for label in todo]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(PROBE_SECONDS + netpolicy.FIRST_CONNECT_S + 5)   # each read is bounded; this only stops a stuck DNS lookup from holding setup
+    for label in todo:
+        _host_speed.setdefault(label, 0.0)
+    spoken = [f"{label} {'did not answer' if not _host_speed[label] else format_speed(_host_speed[label])}" for label in todo]
+    say("  Source speed: " + ", ".join(spoken))
+    event("ok", message="source speed: " + ", ".join(spoken))   # the app shows what was measured, in its install log
+
+
+def format_speed(bytes_per_s: float) -> str:
+    return f"{bytes_per_s / 1e6:.1f} MB/s"
+
+
+def fastest_host(url: str) -> str:
+    """The label the fastest host of `url` carries: the highest measured speed, ties to huggingface, then hf-mirror,
+    then modelscope (a stable order, so two equal hosts do not flip between files).  huggingface when none answered."""
+    urls = probe_urls(url)
+    probe_speeds(url)
+    labels = [label for label in ("huggingface", "hf-mirror", "modelscope") if label in urls]
+    return max(labels, key=lambda label: (_host_speed.get(label, 0.0), -labels.index(label))) if labels else "huggingface"
+
+
+def fastest_url(url: str):
+    """download()'s URL for STRATA_SOURCE=fastest: the same file at the fastest host that serves it, announced once
+    per run.  Returns (url, ModelScope's (repo, path) or None, so the pin is looked up the right way)."""
+    host = fastest_host(url)
+    urls = probe_urls(url)
+    if not _chosen:
+        _chosen.append(host)
+        where = {"huggingface": hf_endpoint(), "hf-mirror": HF_MIRROR, "modelscope": ms_endpoint()}[host]
+        speeds = {label: _host_speed.get(label, 0.0) for label in urls}
+        rest = ", ".join(f"{lb} {format_speed(sp)}" for lb, sp in speeds.items() if lb != host and sp)
+        say(f"  Downloading from {where} (the fastest of {len(urls)})" + (f"; then {rest}" if rest else ""))
+    if host == "modelscope":
+        return urls["modelscope"], ms_file(url)
+    return urls.get(host, url), None
 
 
 HF = hf("ISTA-DASLab/Qwen3.8-Flash-Next-GSQ-RCO-GGUF")
@@ -1243,11 +1340,23 @@ def run(cmd, cwd=None, env=None, check=True, quiet=False):
     return r
 
 
+def tools_source_env() -> dict:
+    """STRATA_SOURCE (and HF_ENDPOINT) for setup's helper tools (tools/mtp_fetch.py).  `fastest`: the host the speed
+    probe chose, so the MTP layer comes from the same host as the model files."""
+    if source_choice() == "fastest" and _chosen:
+        if _chosen[0] == "modelscope":
+            return {"STRATA_SOURCE": "modelscope"}
+        if _chosen[0] == "hf-mirror":
+            return {"STRATA_SOURCE": "huggingface", "HF_ENDPOINT": HF_MIRROR}
+        return {"STRATA_SOURCE": "huggingface"}            # huggingface.co: HF_ENDPOINT as the person set it
+    return {"STRATA_SOURCE": model_source()}
+
+
 def fetch_mtp(mtp: Path, env: dict, tries: int = 3):
     """The ~5 GB of MTP tensors (tools/mtp_fetch.py).  A timeout or a dropped connection stops one run, not the install (#3214 #3193):
     it is run again, and each run continues where the last one stopped.  The progress lines it prints are what the app shows."""
     cmd = [sys.executable, str(ROOT / "tools" / "mtp_fetch.py"), "fetch", "--out", str(mtp)]
-    env = {**env, "STRATA_SOURCE": model_source()}
+    env = {**env, **tools_source_env()}
     def on_disk() -> int:
         try:
             return sum(f.stat().st_size for f in Path(mtp).rglob("*") if f.is_file())
@@ -3970,6 +4079,7 @@ def download(url, dst: Path, what=None, mirrors: tuple = (), expect: tuple | Non
         mark(dst)
         ok(f"{what or dst.name} copied")
         return
+    asked = url
     ms = ms_file(url) if model_source() == "modelscope" else None
     if ms is not None:
         if ms_answers(ms_url(*ms), timeout=netpolicy.FIRST_CONNECT_S):
@@ -3977,13 +4087,34 @@ def download(url, dst: Path, what=None, mirrors: tuple = (), expect: tuple | Non
         else:
             warn(f"{what or dst.name}: ModelScope does not answer; downloading it from {hf_endpoint()}")
             ms = None
+    elif source_choice() == "fastest" and HF_FILE.match(url) is not None:
+        # START-HERE.bat: huggingface.co, hf-mirror.com and ModelScope were timed on the first file of this run; the
+        # fastest that answers serves this one too (the pin below still decides which bytes are accepted)
+        url, ms = fastest_url(url)
+    # a file the fastest host does not have (a repository its mirror uploaded after the mirror's last sync): the same
+    # file from huggingface.co, once, instead of stopping a 20 GB install on the first 404.  Only for `fastest`: a
+    # person who chose a host gets that host, and its failure is said as before
+    spare = (probe_urls(asked)["huggingface"], None) if (source_choice() == "fastest" and url != asked
+                                                        and HF_FILE.match(asked) is not None) else None
     part = dst.with_name(dst.name + ".part")
     total = 0
     # the file's pinned size and SHA-256, when it has them (ModelScope's copy is checked against the same pin)
     pin = REPO_PINS.get(ms[0], {}).get(ms[1].rsplit("/", 1)[-1]) if ms is not None else file_pin(url)
     if pin is None and expect:                         # a file with its own pin (the Qwen4 GGUFs: Hugging Face or ModelScope, the same bytes)
         pin = (int(expect[0]), str(expect[1])) if expect[0] and expect[1] else None
-    for _unpinned in range(2):                         # the size: one request under the network rule (no more 5 x 60 s in silence)
+
+    def take_spare() -> bool:
+        """Switch to huggingface.co (the fastest host did not serve this file): True when there was a spare."""
+        nonlocal url, ms, pin, spare
+        if spare is None:
+            return False
+        url, ms = spare
+        spare = None
+        pin = REPO_PINS.get(ms[0], {}).get(ms[1].rsplit("/", 1)[-1]) if ms is not None else file_pin(url)
+        return True
+
+    tries = 1 if spare is not None else 0              # the size: one more round after a spare host (a 404, a different file)
+    for _unpinned in range(2 + tries):                 # under the network rule (no more 5 x 60 s in silence)
         try:
             req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "strata-setup"})
             with _open_net(req) as r:
@@ -4001,13 +4132,24 @@ def download(url, dst: Path, what=None, mirrors: tuple = (), expect: tuple | Non
                 continue
             if e.code in (403, 405, 501):                # HEAD refused (a pre-signed link is for GET only, some storage hosts answer HEAD with 403): the size comes from a ranged GET below
                 break
+            if take_spare():
+                # The fastest host does not have this file; retry from Hugging Face.
+                warn(f"{what or dst.name}: that host does not serve this file; downloading it from {hf_endpoint()}")
+                continue
             fail(f"cannot reach {url.split('/')[2]} ({e})",
                  "check your internet connection and run it again" + proxy_hint() + source_hint(url))
         except tls.CertificateProblem as e:           # the same answer every time: no retry
+            if take_spare():
+                continue
             fail(f"cannot download from {url.split('/')[2]}: its security certificate was not accepted", str(e))
         except netpolicy.NetFailure as e:
-            net_fail(e, url, what)
+            if not take_spare():
+                net_fail(e, url, what)
+            continue
         except (OSError, http.client.HTTPException) as e:
+            if take_spare():
+                warn(f"{what or dst.name}: the fastest host stopped answering; downloading it from {hf_endpoint()}")
+                continue
             fail(f"cannot reach {url.split('/')[2]} ({e})",
                  "check your internet connection and run it again" + proxy_hint() + source_hint(url))
     if not total:
@@ -4015,9 +4157,22 @@ def download(url, dst: Path, what=None, mirrors: tuple = (), expect: tuple | Non
     meta = ms_meta(*ms) if ms is not None else None
     if not total:                                  # published size also governs partial-file completion
         total = pin[0] if pin else (meta[0] if meta else 0)
-    if pin and total and total != pin[0]:              # not the pinned file: stop before the download, not after
-        fail(f"{what or dst.name} is {total:,} bytes on {url.split('/')[2]}, not the pinned {pin[0]:,}",
-             "update Strata (the file there has changed since this version pinned it)")
+    if pin and total and total != pin[0]:
+        # not the pinned file.  From the fastest host it may be a mirror's other copy: take huggingface.co's, once;
+        # when setup was told to use that host, stop before the download, not after
+        if take_spare():
+            warn(f"{what or dst.name} on that host is {total:,} bytes, not the pinned {pin[0]:,}: "
+                 f"downloading it from {hf_endpoint()}")
+            total = 0
+            try:
+                with _open_net(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "strata-setup"})) as r:
+                    total = int(r.headers.get("Content-Length", 0) or 0)
+            except (OSError, http.client.HTTPException):
+                total = 0                           # unknown length: the download itself and verify_sha256 still check it
+            meta = ms_meta(*ms) if ms is not None else None
+        if pin and total and total != pin[0]:
+            fail(f"{what or dst.name} is {total:,} bytes on {url.split('/')[2]}, not the pinned {pin[0]:,}",
+                 "update Strata (the file there has changed since this version pinned it)")
     label = what or dst.name
     if bad.is_file() and not dst.exists() and total:
         try:
@@ -11577,6 +11732,35 @@ def qwen4_verify(dst: Path, name: str, own: bool) -> None:
     verify_sha256(dst, size, sha, own=own)
 
 
+def qwen4_source_order(srcs: list, name: str, size: int | None) -> list:
+    """The sources in the order this file is tried.  A source set by hand (qwen4_source, STRATA_QWEN4_SOURCE) is never moved.
+    Under `--source fastest` the shipped Hugging Face and ModelScope sources are timed once on this file and the faster one
+    goes first, with the other after it; `--source modelscope` already puts ModelScope first in qwen4_family.sources().  Both
+    hold the same pinned files, so the order changes speed, not which bytes are accepted."""
+    if source_choice() != "fastest" or not srcs:
+        return srcs
+
+    def shipped(host: str):
+        return next((s for s in srcs if host in str(s.get("base") or "").lower()), None)
+
+    hf, ms = shipped("huggingface"), shipped("modelscope")
+    if hf is None or ms is None:
+        return srcs
+    hf_urls, ms_urls = qwen4_family.urls_for(name, hf), qwen4_family.urls_for(name, ms)
+    if not hf_urls or not ms_urls:
+        return srcs
+    pick = qwen4_pick_source(hf_urls[0], ms_urls[0], size)
+    if pick["choice"] != "modelscope":
+        return srcs
+    out = []
+    for s in srcs:                                 # ModelScope first at the shipped pair's place; custom sources keep theirs
+        if s is hf:
+            out += [ms, hf]
+        elif s is not ms:
+            out.append(s)
+    return out
+
+
 def qwen4_fetch(a, name: str, folder: Path, own: bool) -> Path:
     """One Qwen4-35B-A3B file in `folder`, whole and checked: already there, or downloaded from the configured sources in order (a source that fails is left for the next one).  The
     file is checked against its pinned size and SHA-256 (qwen4_family.FILES)."""
@@ -11590,13 +11774,17 @@ def qwen4_fetch(a, name: str, folder: Path, own: bool) -> Path:
     srcs = qwen4_family.sources()
     if not srcs:
         fail(f"no download source for {name} is configured", f"put the file in {folder} (or set {qwen4_family.SOURCE_ENV} to a base URL that holds it) and run this again")
+    size, sha = qwen4_family.FILES[name]
+    srcs = qwen4_source_order(srcs, name, size)
     last = None
     for i, src in enumerate(srcs):
         urls = qwen4_family.urls_for(name, src)
         if not urls:
             continue
         try:
-            download(urls[0], dst, name)
+            # the pin goes into the download too: a wrong-sized file from a mirror stops before 28 GB are read,
+            # and the SHA-256 is checked there (verified again below, which keeps the finish mark's answer)
+            download(urls[0], dst, name, expect=(size, sha) if size and sha else None)
             qwen4_verify(dst, name, own)
             return dst
         except SystemExit as e:                        # fail() ended this source: the next one gets its turn
@@ -14282,10 +14470,10 @@ def main() -> int:
                     help="put back the engine an update replaced (kept in engine/.previous), and keep the current one there")
     ap.add_argument("--build", action="store_true", help="compile the engine instead of using the ready-made one")
     ap.add_argument("--source", choices=SOURCES, default=None,
-                    help="where the model files come from, for this run (the Download source setting is the default): auto (Hugging Face; for the Qwen4 "
-                         "files that ModelScope holds too, the faster of the two, measured at the start), huggingface, or modelscope (the same files, "
-                         "checked against the same pinned SHA-256; Hugging Face stays its fallback after an error); STRATA_SOURCE")
-    ap.add_argument("--set-source", choices=SOURCES, default=None, metavar="SOURCE",
+                    help="where the model files come from, for this run (the Download source setting is the default): auto (Hugging Face; for the Qwen4 files "
+                         "that ModelScope holds too, the faster of the two, measured at the start), huggingface, modelscope, or fastest "
+                         "(time huggingface.co, hf-mirror.com and ModelScope on the first file; pinned SHA-256 is checked); STRATA_SOURCE")
+    ap.add_argument("--set-source", choices=SAVED_SOURCES, default=None, metavar="SOURCE",
                     help="save the Download source setting (auto, huggingface or modelscope) for every later run, and stop")
     ap.add_argument("--prepare-pack", metavar="PACK_DIR",
                     help="only build the pack of the GGUF files in --gguf-dir into PACK_DIR (what `strata launch` runs for an Intel Arc card): "

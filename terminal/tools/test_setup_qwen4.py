@@ -42,13 +42,14 @@ def ns(**kw) -> argparse.Namespace:
 
 
 @contextlib.contextmanager
-def qwen4_switch(released: bool):
+def qwen4_switch(released: bool, sources: list | None = None):
     """The shipped release switch (terminal/data/qwen4-sources.json "released") pinned to one value, so a test does not depend on what the repository ships today."""
     with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {}):
         os.environ.pop(qwen4_family.SOURCE_ENV, None)
         os.environ.pop(qwen4_family.SHOW_ENV, None)
         f = Path(d) / "qwen4-sources.json"
-        f.write_text(json.dumps({"released": released, "sources": [{"kind": "http", "base": "https://example.invalid/qwen4"}]}), encoding="utf-8")
+        listed = sources if sources is not None else [{"kind": "http", "base": "https://example.invalid/qwen4"}]
+        f.write_text(json.dumps({"released": released, "sources": listed}), encoding="utf-8")
         with mock.patch.object(qwen4_family, "SOURCES_FILE", f):
             yield
 
@@ -106,11 +107,32 @@ class Offered(unittest.TestCase):
             self.assertTrue(M.Strata(HERE.parent).qwen4_visible())
             self.assertEqual([s["base"] for s in qwen4_family.sources()], ["https://example.invalid/qwen4"])
 
-    def test_the_shipped_file_is_released_and_names_the_public_hugging_face_repo(self):
+    def test_the_shipped_file_is_released_and_names_the_public_repos(self):
         data = json.loads(qwen4_family.SOURCES_FILE.read_text(encoding="utf-8"))
         self.assertIs(data["released"], True)                                # 0.2.26: the file in the repository is released
-        self.assertEqual([s["base"] for s in data["sources"]], ["https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/main"])
+        self.assertEqual([s["base"] for s in data["sources"]],
+                         ["https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/main",
+                          "https://modelscope.cn/models/strata-engine/Qwen4-35B-A3B-Strata/resolve/master"])   # Hugging Face first, ModelScope as its fallback
         self.assertNotIn("r2", json.dumps(data["sources"]).lower())      # R2 is internal only
+
+    def test_modelscope_has_every_file_at_the_same_name(self):
+        with open(qwen4_family.SOURCES_FILE, encoding="utf-8") as f:
+            ms = next(s for s in json.load(f)["sources"] if "modelscope." in s["base"])
+        for name in qwen4_family.FILES:
+            self.assertEqual(qwen4_family.urls_for(name, ms), [ms["base"] + "/" + name], name)
+
+    def test_the_modelscope_choice_puts_the_shipped_modelscope_source_first(self):
+        hf = {"kind": "http", "base": "https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/main"}
+        ms = {"kind": "http", "base": "https://modelscope.cn/models/strata-engine/Qwen4-35B-A3B-Strata/resolve/master"}
+        with qwen4_switch(True, [hf, ms]):
+            self.assertEqual([s["base"] for s in qwen4_family.sources()], [hf["base"], ms["base"]])        # the default: Hugging Face, then ModelScope
+            with mock.patch.dict(os.environ, {qwen4_family.SOURCE_CHOICE_ENV: "modelscope"}):
+                self.assertEqual([s["base"] for s in qwen4_family.sources()], [ms["base"], hf["base"]])     # --source modelscope: ModelScope first
+            with mock.patch.dict(os.environ, {qwen4_family.SOURCE_CHOICE_ENV: "modelscope", qwen4_family.SOURCE_ENV: "https://example.invalid/mine"}):
+                self.assertEqual([s["base"] for s in qwen4_family.sources()],
+                                 ["https://example.invalid/mine", ms["base"], hf["base"]])                  # a source set by hand still wins
+            with mock.patch.dict(os.environ, {qwen4_family.SOURCE_CHOICE_ENV: "fastest"}):
+                self.assertEqual([s["base"] for s in qwen4_family.sources()], [hf["base"], ms["base"]])     # fastest keeps Hugging Face first
 
     def test_a_source_show_or_a_whole_file_offers_it(self):
         with qwen4_switch(False), tempfile.TemporaryDirectory() as d:
@@ -146,6 +168,35 @@ class Fetch(unittest.TestCase):
             got = setup.qwen4_fetch(ns(), qwen4_family.MTP_FILE, Path(d), False)
             self.assertEqual(got, Path(d) / qwen4_family.MTP_FILE)
         self.assertEqual(seen, ["https://example.invalid/qwen4/" + qwen4_family.MTP_FILE])
+
+    def test_fastest_times_the_two_shipped_hosts_and_puts_the_faster_one_first(self):
+        hf = {"kind": "http", "base": "https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/main"}
+        ms = {"kind": "http", "base": "https://modelscope.cn/models/strata-engine/Qwen4-35B-A3B-Strata/resolve/master"}
+        with qwen4_switch(True, [hf, ms]), mock.patch.dict(os.environ, {qwen4_family.SOURCE_CHOICE_ENV: "fastest"}):
+            with mock.patch.object(setup, "qwen4_pick_source", return_value={"choice": "modelscope"}) as pick:
+                order = setup.qwen4_source_order(qwen4_family.sources(), qwen4_family.MTP_FILE, 375_226_368)
+            self.assertEqual([s["base"] for s in order], [ms["base"], hf["base"]])
+            self.assertEqual([c.args[1] for c in pick.call_args_list], [ms["base"] + "/" + qwen4_family.MTP_FILE])
+            with mock.patch.object(setup, "qwen4_pick_source", return_value={"choice": "huggingface"}):
+                self.assertEqual([s["base"] for s in setup.qwen4_source_order(qwen4_family.sources(), qwen4_family.MTP_FILE, 375_226_368)],
+                                 [hf["base"], ms["base"]])
+
+    def test_a_failed_source_falls_back_to_the_next_shipped_one(self):
+        hf = {"kind": "http", "base": "https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/main"}
+        ms = {"kind": "http", "base": "https://modelscope.cn/models/strata-engine/Qwen4-35B-A3B-Strata/resolve/master"}
+        seen = []
+
+        def fake_download(url, dst, name, *a, **k):
+            seen.append(url)
+            if "modelscope." not in url:
+                raise SystemExit("the first source did not answer")
+            Path(dst).write_bytes(BLOB)
+
+        with qwen4_switch(True, [hf, ms]), mock.patch.dict(qwen4_family.FILES, TINY), tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(setup, "download", side_effect=fake_download):
+            got = setup.qwen4_fetch(ns(), qwen4_family.MTP_FILE, Path(d), False)
+        self.assertEqual(got, Path(d) / qwen4_family.MTP_FILE)
+        self.assertEqual(seen, [hf["base"] + "/" + qwen4_family.MTP_FILE, ms["base"] + "/" + qwen4_family.MTP_FILE])
 
     def test_one_file_from_a_configured_source_is_downloaded_and_hash_checked(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(qwen4_family.FILES, TINY):

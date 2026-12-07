@@ -4,6 +4,13 @@
 # Python (with venv) is installed through apt/dnf if it is missing (asks for sudo).
 # NixOS (or STRATA_UV=1) with uv installed: uv makes the project venv; every other Linux uses the standard venv.
 cd "$(dirname "$0")" || exit 1
+# Model files: read the three hosts (huggingface.co, hf-mirror.com, ModelScope) once at the start of the download and
+# take every file from the fastest one (setup --source fastest). An explicit STRATA_SOURCE in the environment, or
+# --source on the command line, wins.
+if [ -z "${STRATA_SOURCE:-}" ]; then
+  STRATA_SOURCE=fastest
+  export STRATA_SOURCE
+fi
 # the Terminal's sources and everything setup writes live in terminal/ (0.2.16 layout); an older clone's .venv moves there once
 if [ -f terminal/setup.py ]; then
   [ -e terminal/.venv ] || { [ -x .venv/bin/python ] && mv .venv terminal/.venv; }

@@ -4,6 +4,14 @@ rem Needs only an NVIDIA or AMD graphics driver. Python is installed for your us
 setlocal
 rem Python reads and writes text as UTF-8, not in the Windows code page (cp1251, cp866, ...): a folder or user name with Cyrillic or other letters stays intact (#3202).
 set "PYTHONUTF8=1"
+rem Model files: read the three hosts (huggingface.co, hf-mirror.com, ModelScope) once at the start of the download and
+rem take every file from the fastest one (setup --source fastest). An explicit STRATA_SOURCE, or --source on the
+rem command line, wins: set it before this line (set STRATA_SOURCE=huggingface).
+if not defined STRATA_SOURCE set "STRATA_SOURCE=modelscope"
+echo.
+echo  Download source: ModelScope first where Strata has that repository (Qwen4's Qwen4-35B-A3B files included),
+echo  Hugging Face otherwise or when ModelScope fails. Pinned size and SHA-256 are checked whichever host serves a file.
+echo  Set STRATA_SOURCE or pass --source to pick another source (huggingface, modelscope, auto or fastest).
 title Strata
 cd /d "%~dp0"
 rem the Terminal's sources and everything setup writes live in terminal\ (0.2.16 layout); an older clone's .venv moves there once

@@ -308,7 +308,7 @@ class TestInklingServeE2E(unittest.TestCase):
                 self.assertIn("Thinking effort level: 0.2", p1)
                 self.assertIn("Thinking effort level: 0.99", p2)
                 self.assertIn("Thinking effort level: 0.2", p4)
-                self.assertTrue(p1.endswith("Say hi<|end_message|><|message_model|>") or p1.endswith("<|end_message|>"))   # nothing forced after the user turn
+                self.assertTrue(p1.endswith("Say hi<|end_message|><|message_model|>") or p1.endswith("<|end_message|>"))
                 self.assertIn("image=", lines[2])
 
     def test_concurrent_streaming_4_8_32_64(self):

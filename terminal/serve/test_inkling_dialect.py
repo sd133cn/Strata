@@ -15,9 +15,9 @@ from serve import frontend, inkling_dialect, inkling_kind, toolformat
 
 class TestInklingDialect(unittest.TestCase):
     @staticmethod
-    def channels(raw, step=1):
+    def channels(raw, step=1, thinking=True):
         """(reasoning, content) the dialect streams for raw model output fed `step` characters at a time."""
-        d = inkling_dialect.InklingDialect()
+        d = inkling_dialect.InklingDialect(thinking=thinking)
         out = []
         for i in range(0, len(raw), step):
             out += d.feed_channels(raw[i:i + step])
@@ -34,7 +34,7 @@ class TestInklingDialect(unittest.TestCase):
         reasoning, content = self.channels(raw, 1)
         self.assertEqual(reasoning, "Let me check 2 + 2 = 4.")
         self.assertEqual(content, "The answer is 4.")
-        d = inkling_dialect.InklingDialect()
+        d = inkling_dialect.InklingDialect(thinking=True)
         self.assertEqual("".join(d.feed(ch) for ch in raw) + d.feed(final=True), "<think>Let me check 2 + 2 = 4.</think>The answer is 4.")
         self.assertEqual(d.calls, 0)
 
@@ -51,7 +51,7 @@ class TestInklingDialect(unittest.TestCase):
             "<|content_model_end_sampling|>"
         )
         # Feed raw Inkling-2-Mini tokens in awkward 3-char chunks directly into InklingOutputParser
-        p = frontend.InklingOutputParser(tools=[{"name": "write_file", "parameters": {"type": "object"}}])
+        p = frontend.InklingOutputParser(thinking=True, tools=[{"name": "write_file", "parameters": {"type": "object"}}])
         reasoning_parts, content_parts, tool_calls = [], [], []
         for i in range(0, len(raw), 3):
             for ev in p.feed(raw[i:i + 3]):
@@ -90,13 +90,13 @@ class TestInklingDialect(unittest.TestCase):
         self.assertEqual([c.arguments["path"] for c in calls], ["a.py", "b.py"])
 
     def test_the_thinking_levels_reach_the_template_as_designed(self):
-        # none / 0 / enable_thinking false = level 0; low, medium, high, ... go through (like robertkarl/UnbiasedStrata); None = the default level
+        # none / 0 / enable_thinking false = level 0; low, medium, high, ... go through; None = the default level
         for level in ("none", "off", "no_think", "disabled", False, 0, 0.0, "0"):
             self.assertEqual(inkling_dialect.normalize_effort(level), "none", level)
         for level, word in (("minimal", "minimal"), ("low", "low"), ("medium", "medium"), ("med", "medium"), ("high", "high"), ("xhigh", "xhigh"),
                             ("max", "max"), ("MAX", "max"), ("maximum", "max")):
             self.assertEqual(inkling_dialect.normalize_effort(level), word, level)
-        self.assertEqual(inkling_dialect.normalize_effort(0.5), 0.5)                       # a number in (0, 0.99] goes through as it is
+        self.assertEqual(inkling_dialect.normalize_effort(0.5), 0.5)
         self.assertEqual(inkling_dialect.normalize_effort(5), "max")
         self.assertEqual(inkling_dialect.normalize_effort(None), inkling_dialect.DEFAULT_EFFORT)
         self.assertEqual(inkling_dialect.normalize_effort(""), inkling_dialect.DEFAULT_EFFORT)
@@ -105,7 +105,7 @@ class TestInklingDialect(unittest.TestCase):
         self.assertEqual(inkling_dialect.template_kwargs({"reasoning_effort": "high"}), {"enable_thinking": True, "reasoning_effort": "high"})
         self.assertEqual(inkling_dialect.template_kwargs({"reasoning_effort": "none"}), {"enable_thinking": False, "reasoning_effort": "none"})
         self.assertEqual(inkling_dialect.template_kwargs({"enable_thinking": False, "reasoning_effort": "high"}),
-                         {"enable_thinking": False, "reasoning_effort": "none"})        # enable_thinking false wins
+                         {"enable_thinking": False, "reasoning_effort": "none"})
         d = inkling_dialect.template_kwargs({})
         self.assertEqual(d["reasoning_effort"], inkling_dialect.DEFAULT_EFFORT)
         self.assertTrue(d["enable_thinking"])
@@ -363,7 +363,7 @@ class TestInklingDialect(unittest.TestCase):
             "<|message_model|><|content_thinking|>internal plan"
             "<|content_text|>Visible YAML answer.<|end_message|>"
         )
-        self.assertEqual(self.channels(direct_exit), ("internal plan", "Visible YAML answer."))
+        self.assertEqual(self.channels(direct_exit, thinking=True), ("internal plan", "Visible YAML answer."))
 
         # 4. Truncated non-JSON inside <|content_invoke_tool_json|> on final=True releases text instead of bogus raw call
         truncated_prose = "<|message_model|>search_web<|content_invoke_tool_json|>services:\n  db:\n    image: postgres:16"
@@ -464,7 +464,7 @@ class TestInklingDialect(unittest.TestCase):
         evs_ok = p_ok.feed("<|message_model|><|content_thinking|>Internal.<|end_message|><|message_model|><|content_text|>42<|end_message|>")
         evs_ok += p_ok.finish("length")
         self.assertEqual("".join(e.text for e in evs_ok if e.kind == "content"), "42")
-        self.assertEqual("".join(e.text for e in evs_ok if e.kind == "reasoning"), "Internal.")
+        self.assertEqual("".join(e.text for e in evs_ok if e.kind == "reasoning"), "")
 
         # #6670: boolean False / "off" / "none" all emit --draft off
         base = ["--native", "Inkling-2-Mini-SQ-20.strata", "--max-context", "32768"]

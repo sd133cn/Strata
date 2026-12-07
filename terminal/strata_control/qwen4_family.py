@@ -1096,7 +1096,24 @@ def mtp_engine_args(mtp: str | os.PathLike | None, mode: str | None = "auto", gg
 SOURCES_FILE = Path(__file__).resolve().parents[1] / "data" / "qwen4-sources.json"
 SOURCE_ENV = "STRATA_QWEN4_SOURCE"
 SHOW_ENV = "STRATA_QWEN4_SHOW"
+SOURCE_CHOICE_ENV = "STRATA_SOURCE"        # setup's --source / START-HERE.bat's default, shared with the other model families
 HF_REPO = "strata-engine/Qwen4-35B-A3B-Strata"
+
+
+def _modelscope(source: dict) -> bool:
+    """Is this source ModelScope (by its base URL): the host that serves the same pinned files from mainland China."""
+    return "modelscope." in str((source or {}).get("base") or "").lower()
+
+
+def _modelscope_first(shipped: list[dict], env: dict) -> list[dict]:
+    """`STRATA_SOURCE=modelscope` asks for ModelScope: the shipped ModelScope sources come first, the others after them.
+    A source set by hand (qwen4_source, STRATA_QWEN4_SOURCE) is not moved: it always wins.  Other words, fastest included,
+    leave the shipped order as it is (Hugging Face first, ModelScope as its fallback)."""
+    want = (env.get(SOURCE_CHOICE_ENV) or "").strip().lower()
+    if want not in ("ms", "modelscope"):
+        return shipped
+    first = [s for s in shipped if _modelscope(s)]
+    return first + [s for s in shipped if not _modelscope(s)] if first else shipped
 
 
 def sources(env: dict | None = None, cfg: dict | None = None, shipped: Path | None = None) -> list[dict]:
@@ -1110,7 +1127,7 @@ def sources(env: dict | None = None, cfg: dict | None = None, shipped: Path | No
     try:
         data = json.loads((shipped or SOURCES_FILE).read_text(encoding="utf-8"))
         if isinstance(data, dict) and data.get("released") is True:        # THE release switch: the shipped sources count only when this one word is true
-            out += _normalise(data.get("sources"))
+            out += _modelscope_first(_normalise(data.get("sources")), env)
     except (OSError, ValueError):
         pass
     return out

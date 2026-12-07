@@ -43,7 +43,8 @@ Like any download, each connection below shows the other side your IP address an
 | What | Where it goes | When |
 | --- | --- | --- |
 | Model files, the picture reader, the speed-up layer (MTP) | huggingface.co, or the mirror in `HF_ENDPOINT` if you set one | When you install a model |
-| The same files from ModelScope | modelscope.cn | For the Qwen4 files that both hosts hold and Strata pins by SHA-256 (Unsloth's GGUFs and the draft layer), the **Download source** setting decides: **Automatic** (the default) measures both hosts for a few seconds when the download starts, uses the faster one, says which and why, and switches to the other if the first fails or crawls; **Hugging Face** never touches ModelScope; **ModelScope** uses it first. Every file is checked against the same pinned SHA-256 whichever host sent it. Other models come from Hugging Face unless you ask for ModelScope (`--source modelscope`, or the setting) |
+| The same files from ModelScope | modelscope.cn | For Qwen4 files both hosts hold and Strata pins by SHA-256 (Unsloth GGUFs and draft layer), **Automatic** measures Hugging Face and ModelScope, uses the faster, and switches if it fails or crawls; **Hugging Face** never touches ModelScope; **ModelScope** uses it first. Other models use Hugging Face unless you choose ModelScope. The pinned size and SHA-256 are checked whichever host serves the file |
+| The speed test before the first download (`--source fastest`: what `START-HERE.bat` and `setup.sh` set) | huggingface.co, hf-mirror.com and ModelScope, one short read of the same file from each | Once, at the start of an install. Only hosts that have the file are asked. The fastest host serves the rest; Hugging Face serves a file the selected host does not have. The pinned size and SHA-256 are checked whichever host serves it. An explicit `STRATA_SOURCE` or `--source` choice turns this test off |
 | Engine, Terminal and Control updates | The signed feed on GitHub Releases of Niko1221/Strata | When you install an engine, press **Update engine** or **Check for updates**, or run `strata update`. Opening **Settings, Engine** does not connect: it shows the result of your last check |
 | App updates | `latest.json` on the same GitHub Releases, through Tauri's updater | When you press **Check for updates** or **Update Strata** |
 | llama.cpp source code (a fixed commit) | github.com/ggml-org/llama.cpp | During a model install, if it is not on your PC yet. Strata uses only its model-preparation scripts |
@@ -132,6 +133,10 @@ size stops it before the download starts.
 - Files from ModelScope are checked against the same fixed SHA-256. ModelScope serves a repository's current files, so a file
   it has changed fails the check. A file without a pin is checked against the hash ModelScope publishes, and setup warns
   when it publishes none.
+- `--source fastest` does not change the checks: the speed test only picks the host. huggingface.co, hf-mirror.com and
+  ModelScope serve the same files, and every file is checked against its pinned SHA-256 whichever host it came from. A
+  host that serves a file of another size is passed over for huggingface.co once; the install stops if that size is not
+  the pinned one (`setup.py`: `probe_urls`, `fastest_host`, `download`).
 - The app installs these models by running the same setup, so it has the same checks. The app's host also keeps a short
   starter list of its own (`app/host/server/real-model-catalog.mjs`). It is for display only. The host refuses to download
   from it, because its files have no hash, and says that models come from the Models screen.

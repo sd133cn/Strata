@@ -333,7 +333,7 @@ SHARED_KEYS = ("reasoning_effort", "reasoning_budget_tokens", "temperature", "to
                "experimental_speed_projection")
 
 
-def load_shared_settings(path, warn=print, *, hy4: bool = False) -> dict:
+def load_shared_settings(path, warn=print, *, hy4: bool = False, qwen4: bool = False, ling32: bool = False, inkling: bool = False) -> dict:
     """The Chat settings kept next to a config between starts, read so that one bad key cannot erase the others.
 
     The strict reader below belongs to POST /settings, where a client is there to be told which key is wrong and can
@@ -358,13 +358,13 @@ def load_shared_settings(path, warn=print, *, hy4: bool = False) -> dict:
     out = {}
     for key, value in doc.items():
         try:
-            out.update(clean_shared_defaults({key: value}, hy4=hy4))
+            out.update(clean_shared_defaults({key: value}, hy4=hy4, qwen4=qwen4, ling32=ling32, inkling=inkling))
         except ValueError as e:
             warn(f"[strata] one Chat setting in {path} is skipped ({e}); the others still apply")
     return out
 
 
-def clean_shared_defaults(d, hy4: bool = False, qwen4: bool = False, ling32: bool = False) -> dict:
+def clean_shared_defaults(d, hy4: bool = False, qwen4: bool = False, ling32: bool = False, inkling: bool = False) -> dict:
     """The Chat settings other apps get (POST /settings): only known keys, each checked; ValueError names a bad one."""
     if d is None:
         return {}
@@ -376,18 +376,23 @@ def clean_shared_defaults(d, hy4: bool = False, qwen4: bool = False, ling32: boo
             continue
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
         if key == "reasoning_effort":
-            if value is False or (isinstance(value, str) and value.strip().lower() in ("off", "false", "disabled")):
-                value = "none"                                  # Off in the words a config or a client writes (the run-config check of the app accepts off): the one word the server keeps is none
-            elif hy4 and value == "xhigh":
-                value = "max"
-            elif hy4 and value == "no_think":
-                value = "none"
-            elif qwen4 and value == "max":
-                value = "xhigh"                                 # (the app's check accepts max for Qwen4; the request side maps it the same way, qwen4_dialect.EFFORT)
-            if value not in ("none", "low", "medium", "high") + (("max",) if hy4 or ling32 else ()) + (("xhigh",) if qwen4 else ()):    # Hy4's template also has max (so does Ling's config check), Qwen4-35B-A3B's thinking effort has xhigh
-                raise ValueError("reasoning_effort: none, off, low, medium, high or max" if hy4 or ling32
-                                 else "reasoning_effort: none, off, low, medium, high or xhigh" if qwen4
-                                 else "reasoning_effort: none, off, low, medium or high")
+            if inkling:
+                # Inkling-2-Mini's template has its own levels, and takes a number in 0.0-0.99 directly.
+                from serve import inkling_dialect
+                value = inkling_dialect.normalize_effort(value)
+            else:
+                if value is False or (isinstance(value, str) and value.strip().lower() in ("off", "false", "disabled")):
+                    value = "none"                                  # Off in words the run-config check accepts
+                elif hy4 and value == "xhigh":
+                    value = "max"
+                elif hy4 and value == "no_think":
+                    value = "none"
+                elif qwen4 and value == "max":
+                    value = "xhigh"                                 # The request side maps it the same way
+                if value not in ("none", "low", "medium", "high") + (("max",) if hy4 or ling32 else ()) + (("xhigh",) if qwen4 else ()):
+                    raise ValueError("reasoning_effort: none, off, low, medium, high or max" if hy4 or ling32
+                                     else "reasoning_effort: none, off, low, medium, high or xhigh" if qwen4
+                                     else "reasoning_effort: none, off, low, medium or high")
         elif key == "temperature":
             if not number or not 0 <= value <= 2:
                 raise ValueError("temperature: 0..2")
