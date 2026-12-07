@@ -127,3 +127,16 @@ node_modules/
 
 # scratch folder of local audit scripts (never committed)
 _tmp_audit/
+
+# This checkout's local tools and build output, a few GB in all: never source, never committed.
+# .test_tool/ is the local harness (+_tmp_audit above); engine-package/ and engine-feed-new/ are
+# packaging output next to the /engine-feed/ and /terminal/engine/ dirs already ignored above;
+# third_party/ is the local llama.cpp clone the /engine/third_party/ rules also keep out.
+/.test_tool/
+/engine-package/
+/engine-feed-new/
+/third_party/
+# agent and tool metadata, and the stale worktree pointer from when this was a worktree of F:/Strata
+/.zcode/
+/.acl-recovery/
+/.git.pointer.bak
