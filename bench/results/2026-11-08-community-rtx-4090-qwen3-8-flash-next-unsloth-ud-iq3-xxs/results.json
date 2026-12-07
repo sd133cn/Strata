@@ -1,0 +1,635 @@
+{
+ "schema": 1,
+ "tool": "tools/strata_bench.py",
+ "date": "2026-11-08",
+ "params": {
+  "runs": 3,
+  "think": false,
+  "clients": 0,
+  "long": false,
+  "started_server": false,
+  "command": "python tools/strata_bench.py"
+ },
+ "elapsed_s": 5.295132875442505,
+ "machine": {
+  "gpu": [
+   "NVIDIA GeForce RTX 4090"
+  ],
+  "gpu_vram_mib": 49140,
+  "gpu_driver": "610.88",
+  "gpu_detail": [
+   {
+    "power_limit_w": "450.00",
+    "power_draw_w": "28.82",
+    "pcie": "gen1 x16",
+    "pstate": "P8",
+    "temp_c": "42"
+   }
+  ],
+  "cuda": "13.3",
+  "engine_build": {
+   "version": "0.1.58",
+   "source": "local",
+   "archs": [
+    89
+   ]
+  },
+  "cpu": "Intel(R) Core(TM) i7-14700KF",
+  "cpu_cores": null,
+  "storage": "Samsung SSD 990 PRO 2TB SSD/NVMe",
+  "cpu_threads": 28,
+  "ram_gib": 95.8,
+  "os": "Windows 11 (10.0.26220)",
+  "python": "3.14.3",
+  "strata_version": "0.1.58",
+  "strata_commit": "e8866bf2",
+  "engine_version": null,
+  "model": "qwen3.8-flash-next-unsloth-ud-iq3_xxs",
+  "quant": "UD-IQ3_XXS",
+  "context": null,
+  "parallel_slots": null,
+  "config": {
+   "exe": "strata.exe",
+   "args": [
+    "--pack",
+    "unsloth-ud-iq3_xxs",
+    "--native",
+    "Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf",
+    "--expert-profile",
+    "expert-profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "auto",
+    "--spec",
+    "4",
+    "--mtp",
+    "rt",
+    "--max-context",
+    "262144",
+    "--kv",
+    "int8",
+    "--kv-resident",
+    "32768",
+    "--vision",
+    "--vram-elastic",
+    "--vram-reserve-mib",
+    "1024",
+    "--pcie-frac",
+    "0.75",
+    "--spec-min-p",
+    "0.30",
+    "--adapt-every",
+    "1",
+    "--adapt-swaps",
+    "160",
+    "--adapt-decay",
+    "0.97"
+   ],
+   "model_name": "qwen3.8-flash-next-unsloth-ud-iq3_xxs",
+   "lib_dirs": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin",
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.2\\bin\\x64"
+   ],
+   "port": 8080,
+   "gpu": 0,
+   "gpus_asked": true,
+   "vision": {
+    "exe": "<strata>\\engine\\strata-vision.exe",
+    "mmproj": "F:\\Strata-data\\models\\mmproj-Qwen3.8-Flash-Next-BF16.gguf",
+    "model": "F:\\Strata-data\\models\\unsloth-UD-IQ3_XXS\\Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf",
+    "gpu": true,
+    "max_tokens": 1024
+   },
+   "user_args": [
+    "--vram-elastic",
+    "--vram-reserve-mib",
+    "1024"
+   ],
+   "args_written": [
+    "--pack",
+    "F:\\Strata-data\\packs\\unsloth-ud-iq3_xxs",
+    "--native",
+    "F:\\Strata-data\\models\\unsloth-UD-IQ3_XXS\\Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf",
+    "--expert-profile",
+    "<strata>\\data\\expert-profile.bin",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "auto",
+    "--spec",
+    "4",
+    "--spec-min-p",
+    "0.5",
+    "--mtp",
+    "F:\\Strata-data\\mtp\\rt",
+    "--max-context",
+    "262144",
+    "--kv",
+    "int8",
+    "--kv-resident",
+    "32768",
+    "--vision",
+    "--pool-workers",
+    "13",
+    "--vram-elastic",
+    "--vram-reserve-mib",
+    "1024"
+   ],
+   "env": {
+    "STRATA_HC_Q8": "1",
+    "STRATA_ROUTE_TAIL_SKIP": "0"
+   }
+  },
+  "launch": "strata.exe --pack unsloth-ud-iq3_xxs --native Qwen3.8-Flash-Next-UD-IQ3_XXS-00001-of-00004.gguf --expert-profile expert-profile.bin --expert-cache auto --prefill auto --spec 4 --mtp rt --max-context 262144 --kv int8 --kv-resident 32768 --vision --vram-elastic --vram-reserve-mib 1024 --pcie-frac 0.75 --spec-min-p 0.30 --adapt-every 1 --adapt-swaps 160 --adapt-decay 0.97",
+  "engine_info": {},
+  "vram_after": {}
+ },
+ "results": {
+  "chat": {
+   "requests": [
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 0,
+     "prompt": 0
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 0,
+     "prompt": 1
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 0,
+     "prompt": 2
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 1,
+     "prompt": 0
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 1,
+     "prompt": 1
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 1,
+     "prompt": 2
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 2,
+     "prompt": 0
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 2,
+     "prompt": 1
+    },
+    {
+     "ok": false,
+     "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+     "ttft_s": null,
+     "total_s": 0.001,
+     "prompt_tokens": null,
+     "reused_tokens": null,
+     "read_tokens": null,
+     "generated_tokens": 0,
+     "prompt_tps": null,
+     "prompt_tps_source": null,
+     "decode_tps": null,
+     "decode_tps_source": null,
+     "prompt_ms": null,
+     "decode_ms": null,
+     "drafts_offered": null,
+     "drafts_accepted": null,
+     "run": 2,
+     "prompt": 2
+    }
+   ],
+   "decode_tps": null,
+   "ttft_s": null,
+   "generated_tokens": null,
+   "prompt_tokens": null
+  },
+  "prompts": {
+   "4K": {
+    "target_tokens": 4096,
+    "requests": [
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 0
+     },
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 1
+     },
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 2
+     }
+    ],
+    "prompt_tps": null,
+    "ttft_s": null,
+    "prompt_tokens": null,
+    "reused_tokens": null
+   },
+   "16K": {
+    "target_tokens": 16384,
+    "requests": [
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 0
+     },
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.022,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 1
+     },
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 2
+     }
+    ],
+    "prompt_tps": null,
+    "ttft_s": null,
+    "prompt_tokens": null,
+    "reused_tokens": null
+   }
+  },
+  "agent": {
+   "sessions": [
+    [
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 0,
+      "turn": 0
+     }
+    ],
+    [
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 1,
+      "turn": 0
+     }
+    ],
+    [
+     {
+      "ok": false,
+      "err": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'",
+      "ttft_s": null,
+      "total_s": 0.001,
+      "prompt_tokens": null,
+      "reused_tokens": null,
+      "read_tokens": null,
+      "generated_tokens": 0,
+      "prompt_tps": null,
+      "prompt_tps_source": null,
+      "decode_tps": null,
+      "decode_tps_source": null,
+      "prompt_ms": null,
+      "decode_ms": null,
+      "drafts_offered": null,
+      "drafts_accepted": null,
+      "run": 2,
+      "turn": 0
+     }
+    ]
+   ],
+   "hit_pct": null,
+   "reread_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "new_tokens": {
+    "median": 0,
+    "min": 0,
+    "max": 0,
+    "n": 3
+   },
+   "turn_ttft_s": null,
+   "last_turn_prompt_tokens": null,
+   "turn_decode_tps": null,
+   "first_turn_ttft_s": null
+  },
+  "clients": {},
+  "skipped": {},
+  "failures": [
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "chat",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "4K",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "4K",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "4K",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "16K",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "16K",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "16K",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "agent",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "agent",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   },
+   {
+    "where": "agent",
+    "error": "HTTP 401: b'{\"error\": {\"type\": \"authentication_error\", \"message\": \"missing or wrong API key\"}}'"
+   }
+  ]
+ }
+}
